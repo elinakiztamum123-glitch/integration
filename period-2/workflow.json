@@ -1,0 +1,155 @@
+{
+  "name": "Student 2 — CMS → PostgreSQL → CSV",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "7d2cd50e-4f4d-40e0-a6c5-736cff6542f4",
+      "name": "When clicking 'Execute workflow'",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://92.255.174.57:8080/cms/spares",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "options": {
+          "pagination": {
+            "pagination": {
+              "parameters": {
+                "parameters": [
+                  {
+                    "name": "page",
+                    "value": "={{ $pageCount }}"
+                  },
+                  {
+                    "name": "size",
+                    "value": "10"
+                  }
+                ]
+              },
+              "paginationCompleteWhen": "responseIsEmpty",
+              "requestInterval": 50
+            }
+          },
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        }
+      },
+      "id": "d62cbc2d-7566-4d91-a60f-7c0e4121db4c",
+      "name": "Load CMS Spares",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        220,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO spares (\n    spare_code, spare_name, spare_description, spare_type, spare_status, price, quantity, updated_at\n)\nSELECT \n    \"spareCode\", \"spareName\", \"spareDescription\", \"spareType\", \"spareStatus\", \"price\", \"quantity\", \"updatedAt\"\nFROM jsonb_to_recordset($1::jsonb) AS x(\n    \"spareCode\" varchar, \"spareName\" varchar, \"spareDescription\" text,\n    \"spareType\" varchar, \"spareStatus\" varchar, \"price\" text,\n    \"quantity\" int, \"updatedAt\" varchar\n)\nON CONFLICT (spare_code) DO UPDATE SET\n    spare_name        = EXCLUDED.spare_name,\n    spare_description = EXCLUDED.spare_description,\n    spare_type        = EXCLUDED.spare_type,\n    spare_status      = EXCLUDED.spare_status,\n    price             = EXCLUDED.price,\n    quantity          = EXCLUDED.quantity,\n    updated_at = EXCLUDED.updated_at, synced_at = now() RETURNING spare_code;",
+        "options": {
+          "queryReplacement": "={{ [JSON.stringify($('Load CMS Spares').all().map(i => i.json).filter(x => x.spareCode))] }}"
+        }
+      },
+      "id": "db403d0b-15a9-4a00-961c-7383a8687e71",
+      "name": "Upsert History DB",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        440,
+        0
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT spare_code, spare_name, spare_description, spare_type, spare_status, price, quantity, updated_at FROM spares ORDER BY spare_code;",
+        "options": {}
+      },
+      "id": "8f481da1-e01f-4ef2-9e96-984659f52d65",
+      "name": "Read All History",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.7,
+      "position": [
+        660,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const records = $input.all().map(item => item.json).filter(r => r.spare_code);\n\nconst formatCell = (v) => {\n  if (v === null || v === undefined) return '';\n  const str = String(v);\n  return /[;\"\\r\\n]/.test(str) ? `\"${str.replace(/\"/g, '\"\"')}\"` : str;\n};\n\nconst csvBody = records.map(r => [\n  formatCell(r.spare_code),\n  formatCell(r.spare_name),\n  formatCell(r.spare_description),\n  formatCell(r.spare_type),\n  formatCell(r.spare_status),\n  formatCell(r.price),\n  formatCell(r.quantity),\n  formatCell(r.updated_at)\n].join(';')).join('\\n');\n\nconst binaryFile = await this.helpers.prepareBinaryData(\n  Buffer.from(csvBody, 'utf8'),\n  'report.csv',\n  'text/csv'\n);\n\nreturn [{\n  json: { count: records.length },\n  binary: { data: binaryFile }\n}];"
+      },
+      "id": "2df9582c-de56-4a95-b441-41eaf3ba506c",
+      "name": "Prepare CSV File",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "When clicking 'Execute workflow'": {
+      "main": [
+        [
+          {
+            "node": "Load CMS Spares",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load CMS Spares": {
+      "main": [
+        [
+          {
+            "node": "Upsert History DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert History DB": {
+      "main": [
+        [
+          {
+            "node": "Read All History",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All History": {
+      "main": [
+        [
+          {
+            "node": "Prepare CSV File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
