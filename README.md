@@ -19,11 +19,11 @@
 
 ## Workflow
 
-![Workflow](https://github.com/elinakiztamum123-glitch/integration/period2n/workflow2.jpg)
+![Workflow](https://github.com/elinakiztamum123-glitch/integration/blob/main/period-2/workflow2.jpg)
 
 ## Результат
 
-![Результат](https://github.com/elinakiztamum123-glitch/integration/period2/result2.jpg)
+![Результат](https://github.com/elinakiztamum123-glitch/integration/blob/main/period-2/result2.jpg)
 
 
 Проверка оценки: http://92.255.174.57:8080/students/2/results
